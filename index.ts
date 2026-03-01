@@ -1,30 +1,38 @@
-import { exec } from "node:child_process";
+import { TelegramClient } from "./telegram";
+import { createBot } from "./bot";
 
-function executeCommand(command: string): void {
-  const child = exec(command, (error, stdout, stderr) => {
-    if (error) {
-      console.error(`Error executing command: ${error}`);
-    } else {
-      console.log(`Command output: ${stdout}`);
-    }
-  });
+// ─── Env Validation ─────────────────────────────────────────────────
 
-  child.on("error", (err) => {
-    console.error(`Failed to start command: ${err}`);
-  });
+const token = process.env.TELEGRAM_BOT_TOKEN;
+const allowedUserId = Number(process.env.ALLOWED_USER_ID);
 
-  child.on("exit", (code, signal) => {
-    if (code !== null) {
-      console.log(`Command exited with code: ${code}`);
-    } else {
-      console.log(`Command was killed by signal: ${signal}`);
-    }
-  });
-
-  child.on("close", (code) => {
-    console.log(`Command closed with code: ${code}`);
-  });
+if (!token) {
+  console.error("TELEGRAM_BOT_TOKEN is required in .env");
+  process.exit(1);
 }
 
-executeCommand("echo node is running");
-executeCommand("ls");
+if (!allowedUserId || isNaN(allowedUserId)) {
+  console.error(
+    "ALLOWED_USER_ID is required in .env (your Telegram user ID as a number)",
+  );
+  process.exit(1);
+}
+
+// ─── Boot ───────────────────────────────────────────────────────────
+
+const tg = new TelegramClient(token);
+const handleUpdate = createBot(tg, allowedUserId);
+
+console.log("Bot starting...");
+tg.pollLoop(handleUpdate);
+
+// ─── Graceful Shutdown ──────────────────────────────────────────────
+
+process.on("SIGINT", () => {
+  console.log("\nShutting down...");
+  process.exit(0);
+});
+
+process.on("SIGTERM", () => {
+  process.exit(0);
+});
